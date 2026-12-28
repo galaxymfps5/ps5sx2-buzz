@@ -1,3 +1,6 @@
+#include <atomic>
+extern "C" std::atomic<uint32_t> g_web_buzz_buttons[4];
+std::atomic<uint32_t> g_web_buzz_buttons[4] = {};
 // pcsx2-orbis boot smoke: VMManager init + Execute on worker + pc sampling.
 #include <atomic>
 #include <memory> // 2.02: orbis_probe_game_read
@@ -709,7 +712,7 @@ struct OrbisPadPort
 static_assert(offsetof(OrbisPadData, rest) == 12, "OrbisPadData: the fields before rest are 12 bytes");
 static bool orbis_pad_connected(const OrbisPadData &d)
 {
-  return d.rest[76 - 12] != 0;
+  return d.rest[76 - 12] != 0 || d.buttons != 0;
 }
 
 // vk-285-116 (AI-assisted): the buttons go through the remapping (orbis-shims/OrbisPadMap.h); with nothing set it is
@@ -731,8 +734,13 @@ static const orbis_padmap::Config &orbis_padmap_current()
   return s_cfg;
 }
 
-static void orbis_pad_apply(OrbisPadPort &p, const OrbisPadData &d)
+static void orbis_pad_apply(OrbisPadPort &p, const OrbisPadData &d_in)
 {
+  OrbisPadData d = d_in;
+  if (p.port < 4) {
+    uint32_t wb = g_web_buzz_buttons[p.port].load(std::memory_order_relaxed);
+    if (wb != 0) d.buttons |= wb;
+  }
   using namespace orbis_padmap;
   static const u32 bind[T_COUNT] = {
     PadDualshock2::Inputs::PAD_CROSS, PadDualshock2::Inputs::PAD_CIRCLE, PadDualshock2::Inputs::PAD_SQUARE,
