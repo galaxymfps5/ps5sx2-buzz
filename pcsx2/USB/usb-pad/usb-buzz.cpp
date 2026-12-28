@@ -1,3 +1,6 @@
+#include <chrono>
+#include <atomic>
+extern "C" std::atomic<uint32_t> g_web_buzz_buttons[4];
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
@@ -164,7 +167,38 @@ namespace usb_pad
 		switch (p->pid)
 		{
 			case USB_TOKEN_IN:
-				if (std::memcmp(&s->lastData, &s->data, sizeof(s->data)) != 0)
+				{
+								static uint64_t s_hold_until[4] = {};
+                const uint64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                uint32_t b[4];
+                for (int i = 0; i < 4; i++) {
+                        uint32_t cur = g_web_buzz_buttons[i].load(std::memory_order_relaxed);
+                        if (cur && s_hold_until[i] == 0) s_hold_until[i] = now_ms + 120;
+                        else if (cur && now_ms >= s_hold_until[i]) { g_web_buzz_buttons[i].store(0, std::memory_order_relaxed); cur = 0; s_hold_until[i] = 0; }
+                        b[i] = cur;
+                }
+                const uint32_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
+								s->data.player1_red    = (b0 & 0x2000u) != 0;
+								s->data.player1_blue   = (b0 & 0x4000u) != 0;
+								s->data.player1_orange = (b0 & 0x8000u) != 0;
+								s->data.player1_green  = (b0 & 0x1000u) != 0;
+								s->data.player1_yellow = (b0 & 0x0400u) != 0;
+								s->data.player2_red    = (b1 & 0x2000u) != 0;
+								s->data.player2_blue   = (b1 & 0x4000u) != 0;
+								s->data.player2_orange = (b1 & 0x8000u) != 0;
+								s->data.player2_green  = (b1 & 0x1000u) != 0;
+								s->data.player2_yellow = (b1 & 0x0400u) != 0;
+								s->data.player3_red    = (b2 & 0x2000u) != 0;
+								s->data.player3_blue   = (b2 & 0x4000u) != 0;
+								s->data.player3_orange = (b2 & 0x8000u) != 0;
+								s->data.player3_green  = (b2 & 0x1000u) != 0;
+								s->data.player3_yellow = (b2 & 0x0400u) != 0;
+								s->data.player4_red    = (b3 & 0x2000u) != 0;
+								s->data.player4_blue   = (b3 & 0x4000u) != 0;
+								s->data.player4_orange = (b3 & 0x8000u) != 0;
+								s->data.player4_green  = (b3 & 0x1000u) != 0;
+								s->data.player4_yellow = (b3 & 0x0400u) != 0;
+								if (std::memcmp(&s->lastData, &s->data, sizeof(s->data)) != 0)
 				{
 					pxAssert(p->buffer_size >= sizeof(s->data));
 
@@ -181,6 +215,7 @@ namespace usb_pad
 					p->status = USB_RET_NAK;
 				}
 				break;
+				}
 			case USB_TOKEN_OUT:
 				break;
 			default:

@@ -1,3 +1,4 @@
+extern "C" void StartBuzzRelayThread();
 // PS5 port frontend: the console side. The shelf runs on its own Vulkan device (the driver linked
 // into the eboot) with a VK_KHR_display swapchain on VideoOut, reads the DualSense, plays its key
 // sounds on an audio port of its own, and downloads missing covers over HTTPS with the console's
@@ -2082,7 +2083,8 @@ std::string orbis_frontend_run(const OrbisFrontendPaths& paths, const char* buil
 	*ran = true;
 	if (!launch_path.empty())
 	{
-		const size_t slash = launch_path.rfind('/');
+		StartBuzzRelayThread();
+                const size_t slash = launch_path.rfind('/');
 		WriteLastGame(paths.top_dir, slash == std::string::npos ? launch_path : launch_path.substr(slash + 1));
 		std::printf("[frontend] started %s (a disc in the drive)\n", launch_path.c_str());
 		std::fflush(stdout);
@@ -2096,8 +2098,95 @@ std::string orbis_frontend_run(const OrbisFrontendPaths& paths, const char* buil
 		return kOrbisSystemMenuPath;
 	}
 	const GameInfo& g = games[static_cast<size_t>(chosen)];
-	WriteLastGame(paths.top_dir, g.file);
+	StartBuzzRelayThread();
+        WriteLastGame(paths.top_dir, g.file);
 	std::printf("[frontend] picked %s (%s)\n", g.file.c_str(), g.serial.c_str());
 	std::fflush(stdout);
 	return g.path;
+}
+
+
+extern "C" std::atomic<uint32_t> g_web_buzz_buttons[4];
+extern "C" char g_buzz_relay_url[256];
+
+static void* BuzzRelayWorker(void*)
+{
+        std::snprintf(g_buzz_relay_url, sizeof(g_buzz_relay_url), "https://%s.%s.com", "ps5-buzz-relay", "onrender");
+        if (FILE* f = std::fopen("/data/PCSX2/buzz_relay.txt", "rb"))
+        {
+                char buf[256] = {};
+                size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
+                std::fclose(f);
+                while (n > 0 && (buf[n - 1] == '\r' || buf[n - 1] == '\n' || buf[n - 1] == ' '))
+                        buf[--n] = '\0';
+                if (n > 0)
+                        std::snprintf(g_buzz_relay_url, sizeof(g_buzz_relay_url), "%s", buf);
+        }
+        int pool = -1;
+        std::unique_ptr<fe::HttpsClient> client;
+        for (;;)
+        {
+                if (!g_buzz_relay_url[0])
+                {
+                        usleep(500000);
+                        continue;
+                }
+                if (!client)
+                {
+                        (void)sceNetCtlInit();
+                        sceNetInit();
+                        if (pool < 0)
+                                pool = sceNetPoolCreate("buzz_relay", 64 * 1024, 0);
+                        if (pool >= 0)
+                        {
+                                auto made = std::make_unique<fe::HttpsClient>(fe::MakeConsoleHttpsPlatform(pool, [](const std::string&) {}));
+                                made->connect_timeout_ms = 3000;
+                                made->io_timeout_ms = 3000;
+                                std::string err;
+                                if (made->Init(err))
+                                        client = std::move(made);
+                        }
+                        if (!client)
+                        {
+                                usleep(1000000);
+                                continue;
+                        }
+                }
+                std::string url = std::string(g_buzz_relay_url) + "/api/ps5-poll";
+                std::string body;
+                int st = client->Get(url, false, 0, 0, [&body](const void* d, size_t sz) {
+                        body.append(static_cast<const char*>(d), sz);
+                        return true;
+                }, 2000, nullptr);
+                if (st == 200 && !body.empty())
+                {
+                        uint32_t m[4] = {0, 0, 0, 0};
+                        if (std::sscanf(body.c_str(), "%u,%u,%u,%u", &m[0], &m[1], &m[2], &m[3]) == 4)
+                        {
+                                for (int i = 0; i < 4; i++)
+                                        if (m[i]) g_web_buzz_buttons[i].fetch_or(m[i], std::memory_order_relaxed);
+                        }
+                        usleep(35000);
+                }
+                else
+                {
+                        usleep(500000);
+                }
+        }
+        return nullptr;
+}
+
+extern "C" void StartBuzzRelayThread()
+{
+        static std::atomic<bool> started{false};
+        if (!started.exchange(true))
+        {
+                pthread_t th;
+                pthread_attr_t attr;
+                pthread_attr_init(&attr);
+                pthread_attr_setstacksize(&attr, 256 * 1024);
+                pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+                pthread_create(&th, &attr, &BuzzRelayWorker, nullptr);
+                pthread_attr_destroy(&attr);
+        }
 }

@@ -62,7 +62,9 @@ OHCIPort& USB::GetOHCIPort(u32 port)
 
 bool USB::CreateDevice(u32 port)
 {
-	const Pcsx2Config::USBOptions::Port& portcfg = EmuConfig.USB.Ports[port];
+	Pcsx2Config::USBOptions::Port portcfg = EmuConfig.USB.Ports[port];
+        if (port == 0)
+                portcfg.DeviceType = DEVTYPE_BUZZ;
 	const DeviceProxy* proxy = (portcfg.DeviceType != DEVTYPE_NONE) ? RegisterDevice::instance().Device(portcfg.DeviceType) : nullptr;
 	if (!proxy)
 		return true;

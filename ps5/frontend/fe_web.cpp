@@ -1,3 +1,262 @@
+extern "C" {
+char g_buzz_relay_url[256] = {};
+void StartBuzzRelayThread();
+}
+namespace {
+struct BuzzSlot { char name[16]; char id[24]; double seen; };
+BuzzSlot g_buzz_slots[4];
+}
+#include <atomic>
+extern "C" std::atomic<uint32_t> g_web_buzz_buttons[4];
+namespace {
+static const char* kBuzzHtml = R"BUZZ(<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Buzz! PS5 Controller</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+html,body{margin:0;padding:0;width:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;background:#0d0f14;color:#fff;font-family:system-ui,-apple-system,sans-serif}
+body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.hdr{display:flex;gap:6px;align-items:center}
+.name-box{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid #2a303c;background:#171b24;color:#fff;font-size:14px;font-weight:700;user-select:text;-webkit-user-select:text}
+.name-box:focus{outline:none;border-color:#ef4444}
+.icon-btn{padding:8px 10px;border-radius:10px;border:1px solid #2a303c;background:#1c212c;color:#e2e8f0;font-weight:800;font-size:12px;white-space:nowrap}
+.icon-btn:active{background:#2d3546}
+.players{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pbtn{padding:7px 4px;border:2px solid #262c38;border-radius:11px;background:#161a23;color:#8b95a5;display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
+.pbtn .tag{font-weight:900;font-size:13px}
+.pbtn .who{font-size:11px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.pbtn.act[data-p="0"]{border-color:#ef4444;background:#2e1418;color:#fff}
+.pbtn.act[data-p="1"]{border-color:#3b82f6;background:#13223b;color:#fff}
+.pbtn.act[data-p="2"]{border-color:#22c55e;background:#122b1d;color:#fff}
+.pbtn.act[data-p="3"]{border-color:#eab308;background:#2e2610;color:#fff}
+.pbtn.taken{opacity:.45;border-style:dashed}
+.buzz{flex:2.35;border-radius:24px;border:none;background:radial-gradient(circle at 35% 28%,#ff6b6b,#dc2626 65%,#991b1b);box-shadow:0 8px 0 #691414,0 10px 24px rgba(220,38,38,.35);color:#fff;font-size:36px;font-weight:900;letter-spacing:2px;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+.buzz:active,.opt:active{transform:translateY(5px);box-shadow:0 2px 0 #000}
+.buzz.locked,.opt.locked{opacity:.35;pointer-events:none}
+.opts{flex:3;display:flex;flex-direction:column;gap:9px}
+.opt{flex:1;border-radius:16px;border:none;font-size:21px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.5)}
+.blue{background:linear-gradient(180deg,#3b82f6,#1d4ed8)}
+.orange{background:linear-gradient(180deg,#f97316,#c2410c)}
+.green{background:linear-gradient(180deg,#22c55e,#15803d)}
+.yellow{background:linear-gradient(180deg,#facc15,#ca8a04);color:#111}
+.nav{display:flex;gap:8px}
+.nbtn{flex:1;padding:9px;border-radius:9px;border:1px solid #262c38;background:#161a23;color:#cbd5e1;font-weight:700;font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(5,7,10,.88);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modal.open{display:flex}
+.card{background:#171b24;border:1px solid #2e3545;border-radius:20px;padding:20px;max-width:340px;width:100%;text-align:center}
+.card h3{margin:0 0 6px;font-size:19px}
+.card p{margin:0 0 14px;font-size:13px;color:#94a3b8;word-break:break-all}
+.qr-wrap{background:#fff;padding:14px;border-radius:14px;display:inline-block;margin-bottom:14px}
+.close-btn{width:100%;padding:12px;border-radius:11px;border:none;background:#ef4444;color:#fff;font-weight:800;font-size:15px}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <input id="pname" class="name-box" type="text" maxlength="14" placeholder="Your Name">
+  <button class="icon-btn" onclick="leaveSeat()">Leave</button>
+  <button class="icon-btn" onclick="openQr()">QR</button>
+  <button class="icon-btn" onclick="toggleFs()">Full</button>
+</div>
+<div class="players">
+  <button class="pbtn" data-p="0" onclick="claimSeat(0)"><span class="tag">P1</span><span class="who" id="w0">Open</span></button>
+  <button class="pbtn" data-p="1" onclick="claimSeat(1)"><span class="tag">P2</span><span class="who" id="w1">Open</span></button>
+  <button class="pbtn" data-p="2" onclick="claimSeat(2)"><span class="tag">P3</span><span class="who" id="w2">Open</span></button>
+  <button class="pbtn" data-p="3" onclick="claimSeat(3)"><span class="tag">P4</span><span class="who" id="w3">Open</span></button>
+</div>
+<button class="buzz" data-b="BUZZ">BUZZ!</button>
+<div class="opts">
+  <button class="opt blue" data-b="BLUE">BLUE</button>
+  <button class="opt orange" data-b="ORANGE">ORANGE</button>
+  <button class="opt green" data-b="GREEN">GREEN</button>
+  <button class="opt yellow" data-b="YELLOW">YELLOW</button>
+</div>
+<div class="nav">
+  <button class="nbtn" data-b="UP">UP</button>
+  <button class="nbtn" data-b="DOWN">DOWN</button>
+  <button class="nbtn" data-b="START">START / OK</button>
+</div>
+<div id="qrmodal" class="modal" onclick="if(event.target===this)closeQr()">
+  <div class="card">
+    <h3>Scan to Join Buzz!</h3>
+    <p id="qrurl"></p>
+    <div id="qrbox" class="qr-wrap"></div>
+    <button class="close-btn" onclick="closeQr()">Done</button>
+  </div>
+</div>
+<script>
+const cid=localStorage.getItem('buzz_cid')||(Math.random().toString(36).slice(2)+Date.now().toString(36));
+localStorage.setItem('buzz_cid',cid);
+let mySeat=-1;
+let slotsData=[{name:'',id:''},{name:'',id:''},{name:'',id:''},{name:'',id:''}];
+const nameEl=document.getElementById('pname');
+nameEl.value=localStorage.getItem('buzz_name')||'';
+nameEl.addEventListener('input',()=>{
+  localStorage.setItem('buzz_name',nameEl.value);
+  if(mySeat>=0)claimSeat(mySeat);
+});
+
+function renderSlots(){
+  mySeat=-1;
+  for(let i=0;i<4;i++){
+    const s=slotsData[i]||{name:'',id:''};
+    const btn=document.querySelector('.pbtn[data-p="'+i+'"]');
+    const who=document.getElementById('w'+i);
+    btn.classList.remove('act','taken');
+    if(s.id===cid){
+      mySeat=i;
+      btn.classList.add('act');
+      who.textContent=s.name||'You';
+    }else if(s.id){
+      btn.classList.add('taken');
+      who.textContent='🔒 '+s.name;
+    }else{
+      who.textContent='Open';
+    }
+  }
+  const locked=(mySeat<0);
+  document.querySelectorAll('.buzz,.opt').forEach(el=>el.classList.toggle('locked',locked));
+  if(locked)document.querySelector('.buzz').textContent='TAP P1–P4';
+  else document.querySelector('.buzz').textContent='BUZZ!';
+}
+
+function syncSlots(qs=''){
+  fetch('https://'+['ps5-buzz-relay','onrender','com'].join('.')+'/api/buzz-slots?id='+encodeURIComponent(cid)+qs,{cache:'no-store'})
+    .then(r=>r.json()).then(d=>{if(d&&d.slots){slotsData=d.slots;renderSlots();}}).catch(()=>{});
+}
+
+function claimSeat(n){
+  const s=slotsData[n];
+  if(s&&s.id&&s.id!==cid)return;
+  const nm=encodeURIComponent(nameEl.value.trim()||('Player '+(n+1)));
+  syncSlots('&act=claim&p='+n+'&name='+nm);
+}
+function leaveSeat(){syncSlots('&act=leave');}
+
+setInterval(()=>syncSlots(),2500);
+syncSlots();
+
+function toggleFs(){
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.().catch(()=>{});
+}
+
+function send(b,s){
+  const targetP=mySeat>=0?mySeat:0;
+  if(mySeat<0&&(b==='BUZZ'||b==='BLUE'||b==='ORANGE'||b==='GREEN'||b==='YELLOW'))return;
+  if(s&&navigator.vibrate)navigator.vibrate(35);
+  fetch('/api/buzz?p='+targetP+'&b='+b+'&s='+s,{keepalive:true}).catch(()=>{});
+}
+const holdTimers={};
+document.querySelectorAll('[data-b]').forEach(el=>{
+  const b=el.dataset.b;
+  el.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    clearTimeout(holdTimers[b]);
+    holdTimers[b]=Date.now();
+    send(b,1);
+  });
+  const rel=e=>{
+    e.preventDefault();
+    const wait=Math.max(0,95-(Date.now()-(holdTimers[b]||0)));
+    clearTimeout(holdTimers[b+'_t']);
+    holdTimers[b+'_t']=setTimeout(()=>send(b,0),wait);
+  };
+  el.addEventListener('pointerup',rel);
+  el.addEventListener('pointercancel',rel);
+});
+
+function makeQrSvg(text){
+  const bytes=new TextEncoder().encode(text);
+  const ver=bytes.length<=32?2:bytes.length<=53?3:4;
+  const size=17+ver*4;
+  const dataCap=[0,19,34,55,80][ver],ecCap=[0,7,10,15,20][ver];
+  const bits=[];
+  const push=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push((v>>i)&1);};
+  push(4,4);push(bytes.length,8);
+  bytes.forEach(b=>push(b,8));
+  push(0,Math.min(4,dataCap*8-bits.length));
+  while(bits.length%8)bits.push(0);
+  const cw=[];
+  for(let i=0;i<bits.length;i+=8){let v=0;for(let j=0;j<8;j++)v=(v<<1)|bits[i+j];cw.push(v);}
+  let pad=0;while(cw.length<dataCap){cw.push(pad++%2?17:236);}
+  const exp=new Uint8Array(256),log=new Uint8Array(256);let x=1;
+  for(let i=0;i<255;i++){exp[i]=x;log[x]=i;x=x&128?(x<<1)^285:x<<1;}
+  const mul=(a,b)=>(a&&b)?exp[(log[a]+log[b])%255]:0;
+  let poly=[1];
+  for(let i=0;i<ecCap;i++){
+    const np=new Array(poly.length+1).fill(0);
+    for(let j=0;j<poly.length;j++){np[j]^=poly[j];np[j+1]^=mul(poly[j],exp[i]);}
+    poly=np;
+  }
+  const rem=new Array(ecCap).fill(0);
+  for(const b of cw){const f=b^rem.shift();rem.push(0);for(let i=0;i<ecCap;i++)rem[i]^=mul(poly[i+1],f);}
+  const all=[...cw,...rem];
+  const m=Array.from({length:size},()=>new Int8Array(size));
+  const fnd=(r,c)=>{for(let dr=-1;dr<=7;dr++)for(let dc=-1;dc<=7;dc++){
+    const rr=r+dr,cc=c+dc;if(rr<0||rr>=size||cc<0||cc>=size)continue;
+    const on=(dr>=0&&dr<=6&&(dc===0||dc===6))||(dc>=0&&dc<=6&&(dr===0||dr===6))||(dr>=2&&dr<=4&&dc>=2&&dc<=4);
+    m[rr][cc]=on?2:-2;
+  }};
+  fnd(0,0);fnd(0,size-7);fnd(size-7,0);
+  const ap=size-7;
+  for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++)
+    m[ap+dr][ap+dc]=(Math.max(Math.abs(dr),Math.abs(dc))!==1)?2:-2;
+  for(let i=8;i<size-8;i++){if(!m[6][i])m[6][i]=i%2?-2:2;if(!m[i][6])m[i][6]=i%2?-2:2;}
+  for(let i=0;i<9;i++){if(!m[8][i])m[8][i]=-2;if(!m[i][8])m[i][8]=-2;}
+  for(let i=0;i<8;i++){if(!m[8][size-1-i])m[8][size-1-i]=-2;if(!m[size-1-i][8])m[size-1-i][8]=-2;}
+  m[size-8][8]=2;
+  let bi=0,up=true;
+  for(let col=size-1;col>0;col-=2){
+    if(col===6)col--;
+    for(let i=0;i<size;i++){
+      const r=up?size-1-i:i;
+      for(let dc=0;dc<2;dc++){
+        const c=col-dc;if(m[r][c])continue;
+        const bit=(bi>>3)<all.length?((all[bi>>3]>>(7-(bi&7)))&1):0;bi++;
+        const mask=((r+c)%2===0)?1:0;
+        m[r][c]=(bit^mask)?1:-1;
+      }
+    }
+    up=!up;
+  }
+  const fmt=[1,1,1,0,1,1,1,1,1,0,0,0,1,0,0];
+  const c1=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+  const c2=[[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+  for(let i=0;i<15;i++){const v=fmt[i]?2:-2;m[c1[i][0]][c1[i][1]]=v;m[c2[i][0]][c2[i][1]]=v;}
+  let rects='';
+  for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(m[r][c]>0)rects+='<rect x="'+c+'" y="'+r+'" width="1" height="1"/>';
+  return '<svg xmlns="http://w3.org" viewBox="0 0 '+size+' '+size+'" width="210" height="210" shape-rendering="crispEdges"><rect width="'+size+'" height="'+size+'" fill="#fff"/><g fill="#000">'+rects+'</g></svg>';
+}
+function openQr(){
+  const u=window.location.href;
+  document.getElementById('qrurl').textContent=u;
+  document.getElementById('qrbox').innerHTML=makeQrSvg(u);
+  document.getElementById('qrmodal').classList.add('open');
+}
+function closeQr(){document.getElementById('qrmodal').classList.remove('open');}
+</script>
+</body>
+</html>
+)BUZZ";
+static uint32_t BuzzMask(const std::string& b) {
+    // Orbis ScePad bitmasks: Circle=0x2000, Cross=0x4000, Square=0x8000, Triangle=0x1000, L1=0x400, R1=0x800, Up=0x10, Down=0x40, Options=0x8
+    if (b == "BUZZ")   return 0x2000u | 0x0800u; // Circle + R1
+    if (b == "BLUE")   return 0x4000u | 0x0010u; // Cross + D-pad Up
+    if (b == "ORANGE") return 0x8000u | 0x0020u; // Square + D-pad Right
+    if (b == "GREEN")  return 0x1000u | 0x0040u; // Triangle + D-pad Down
+    if (b == "YELLOW") return 0x0400u | 0x0080u; // L1 + D-pad Left
+    if (b == "UP")     return 0x0010u;
+    if (b == "DOWN")   return 0x0040u;
+    if (b == "START")  return 0x0008u | 0x4000u;
+    return 0;
+}
+}
 // PS5 port frontend: the settings page's web server (see fe_web.h).
 //
 // Copyright (C) 2026 swordpdf
@@ -645,7 +904,83 @@ void WebServer::Route(const Request& req, Response& res)
 				res.cache = a.path == "/" ? "no-cache" : "max-age=86400";
 				return;
 			}
-	if (req.path.compare(0, 5, "/api/") != 0)
+	if (req.path == "/api/buzz-relay" && req.method == "GET")
+        {
+                std::string u = Trim(QueryValue(req.query, "url"));
+                if (!u.empty())
+                {
+                        while (!u.empty() && u.back() == '/') u.pop_back();
+                        std::snprintf(g_buzz_relay_url, sizeof(g_buzz_relay_url), "%s", u.c_str());
+                        if (FILE* f = std::fopen("/data/PCSX2/buzz_relay.txt", "wb"))
+                        {
+                                std::fwrite(g_buzz_relay_url, 1, std::strlen(g_buzz_relay_url), f);
+                                std::fclose(f);
+                        }
+                }
+                res.body = std::string("{\"url\":") + Json(g_buzz_relay_url) + "}";
+                return;
+        }
+        if (req.path == "/api/buzz-slots" && req.method == "GET")
+        {
+                const double now = Now();
+                const std::string act = QueryValue(req.query, "act");
+                const int p = std::atoi(QueryValue(req.query, "p").c_str());
+                const std::string id = QueryValue(req.query, "id");
+                std::string name = Trim(QueryValue(req.query, "name"));
+                if (name.size() > 14) name.resize(14);
+                for (int i = 0; i < 4; i++)
+                        if (g_buzz_slots[i].id[0] && (now - g_buzz_slots[i].seen) > 25.0)
+                                std::memset(&g_buzz_slots[i], 0, sizeof(BuzzSlot));
+                if (act == "claim" && p >= 0 && p < 4 && !id.empty())
+                {
+                        if (!g_buzz_slots[p].id[0] || id == g_buzz_slots[p].id)
+                        {
+                                for (int i = 0; i < 4; i++)
+                                        if (i != p && id == g_buzz_slots[i].id) std::memset(&g_buzz_slots[i], 0, sizeof(BuzzSlot));
+                                std::snprintf(g_buzz_slots[p].id, sizeof(g_buzz_slots[p].id), "%s", id.c_str());
+                                const std::string final_name = name.empty() ? ("Player " + std::to_string(p + 1)) : name;
+                                std::snprintf(g_buzz_slots[p].name, sizeof(g_buzz_slots[p].name), "%s", final_name.c_str());
+                                g_buzz_slots[p].seen = now;
+                        }
+                }
+                else if (act == "leave" && !id.empty())
+                {
+                        for (int i = 0; i < 4; i++)
+                                if (id == g_buzz_slots[i].id) std::memset(&g_buzz_slots[i], 0, sizeof(BuzzSlot));
+                }
+                else if (!id.empty())
+                {
+                        for (int i = 0; i < 4; i++)
+                                if (id == g_buzz_slots[i].id) g_buzz_slots[i].seen = now;
+                }
+                std::string out = "{\"slots\":[";
+                for (int i = 0; i < 4; i++)
+                {
+                        if (i) out += ",";
+                        out += "{\"name\":" + Json(g_buzz_slots[i].name) + ",\"id\":" + Json(g_buzz_slots[i].id) + "}";
+                }
+                out += "]}";
+                res.body = out;
+                return;
+        }
+        if (req.path == "/api/buzz")
+        {
+                int p = std::atoi(QueryValue(req.query, "p").c_str());
+                std::string b = QueryValue(req.query, "b");
+                if (p >= 0 && p < 4) {
+                        uint32_t m = BuzzMask(b);
+                        g_web_buzz_buttons[p].fetch_or(m, std::memory_order_relaxed);
+                }
+                res.body = "1";
+                return;
+        }
+        if (req.path == "/buzz" && req.method == "GET")
+        {
+                res.type = "text/html; charset=utf-8";
+                res.data = reinterpret_cast<const uint8_t*>(kBuzzHtml); res.size = std::strlen(kBuzzHtml);
+                return;
+        }
+        if (req.path.compare(0, 5, "/api/") != 0)
 	{
 		res.status = 404;
 		res.body = Error("not found");
@@ -682,7 +1017,24 @@ void WebServer::Route(const Request& req, Response& res)
 		ApiDiscs(res);
 	else if (req.path == "/api/disc" && req.method == "POST")
 		ApiDisc(req, res);
-	else if (req.path == "/api/note" && req.method == "POST")
+	else if (req.path == "/buzz" && req.method == "GET")
+        {
+                res.type = "text/html; charset=utf-8";
+                res.data = reinterpret_cast<const uint8_t*>(kBuzzHtml); res.size = std::strlen(kBuzzHtml);
+        }
+        else if (req.path == "/api/buzz" && req.method == "GET")
+        {
+                int p = std::atoi(QueryValue(req.query, "p").c_str());
+                std::string b = QueryValue(req.query, "b");
+                int s = std::atoi(QueryValue(req.query, "s").c_str());
+                if (p >= 0 && p < 4) {
+                        uint32_t m = BuzzMask(b);
+                        if (s) g_web_buzz_buttons[p].fetch_or(m, std::memory_order_relaxed);
+                        else   g_web_buzz_buttons[p].fetch_and(~m, std::memory_order_relaxed);
+                }
+                res.body = "{\"ok\":true}";
+        }
+        else if (req.path == "/api/note" && req.method == "POST")
 		ApiNote(req, res);
 	else if (req.path == "/api/memcards" && req.method == "GET")
 		ApiMemcards(res);
