@@ -16,17 +16,25 @@ static const char* kBuzzHtml = R"BUZZ(<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buzz! Pad">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Buzz! PS5 Controller</title>
+<meta name="theme-color" content="#0d0f14">
+<title>Buzz! Junior Controller</title>
+<link id="appIcon" rel="apple-touch-icon">
+<link id="favIcon" rel="icon" type="image/png">
+<link id="appManifest" rel="manifest">
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 html,body{margin:0;padding:0;width:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;background:#0d0f14;color:#fff;font-family:system-ui,-apple-system,sans-serif}
-body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
-.hdr{display:flex;gap:6px;align-items:center}
-.name-box{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid #2a303c;background:#171b24;color:#fff;font-size:14px;font-weight:700;user-select:text;-webkit-user-select:text}
+body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border:5px solid transparent;transition:border-color .06s}
+.hdr{display:flex;gap:5px;align-items:center}
+.dot{width:12px;height:12px;border-radius:50%;background:#eab308;flex-shrink:0;box-shadow:0 0 8px #eab308}
+.dot.ok{background:#22c55e;box-shadow:0 0 8px #22c55e}
+.name-box{flex:1;min-width:0;padding:8px 9px;border-radius:10px;border:1px solid #2a303c;background:#171b24;color:#fff;font-size:14px;font-weight:700;user-select:text;-webkit-user-select:text}
 .name-box:focus{outline:none;border-color:#ef4444}
-.icon-btn{padding:8px 10px;border-radius:10px;border:1px solid #2a303c;background:#1c212c;color:#e2e8f0;font-weight:800;font-size:12px;white-space:nowrap}
+.icon-btn{padding:8px 8px;border-radius:10px;border:1px solid #2a303c;background:#1c212c;color:#e2e8f0;font-weight:800;font-size:12px;white-space:nowrap}
 .icon-btn:active{background:#2d3546}
+.kick-btn{background:#3b1219;border-color:#ef4444;color:#fca5a5}
 .players{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .pbtn{padding:7px 4px;border:2px solid #262c38;border-radius:11px;background:#161a23;color:#8b95a5;display:flex;flex-direction:column;align-items:center;gap:2px;overflow:hidden}
 .pbtn .tag{font-weight:900;font-size:13px}
@@ -36,11 +44,11 @@ body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inse
 .pbtn.act[data-p="2"]{border-color:#22c55e;background:#122b1d;color:#fff}
 .pbtn.act[data-p="3"]{border-color:#eab308;background:#2e2610;color:#fff}
 .pbtn.taken{opacity:.45;border-style:dashed}
-.buzz{flex:2.35;border-radius:24px;border:none;background:radial-gradient(circle at 35% 28%,#ff6b6b,#dc2626 65%,#991b1b);box-shadow:0 8px 0 #691414,0 10px 24px rgba(220,38,38,.35);color:#fff;font-size:36px;font-weight:900;letter-spacing:2px;text-shadow:0 2px 6px rgba(0,0,0,.4)}
-.buzz:active,.opt:active{transform:translateY(5px);box-shadow:0 2px 0 #000}
+.buzz{flex:2.45;border-radius:24px;border:none;background:radial-gradient(circle at 35% 28%,#ff6b6b,#dc2626 65%,#991b1b);box-shadow:0 8px 0 #691414,0 10px 24px rgba(220,38,38,.35);color:#fff;font-size:38px;font-weight:900;letter-spacing:2px;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+.buzz.pressed,.opt.pressed{transform:translateY(5px);box-shadow:0 2px 0 #000;filter:brightness(1.18)}
 .buzz.locked,.opt.locked{opacity:.35;pointer-events:none}
-.opts{flex:3;display:flex;flex-direction:column;gap:9px}
-.opt{flex:1;border-radius:16px;border:none;font-size:21px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.5)}
+.opts{flex:3.2;display:flex;flex-direction:column;gap:7px}
+.opt{flex:1;border-radius:16px;border:none;font-size:22px;font-weight:900;letter-spacing:1px;color:#fff;box-shadow:0 6px 0 rgba(0,0,0,.5)}
 .blue{background:linear-gradient(180deg,#3b82f6,#1d4ed8)}
 .orange{background:linear-gradient(180deg,#f97316,#c2410c)}
 .green{background:linear-gradient(180deg,#22c55e,#15803d)}
@@ -53,13 +61,19 @@ body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inse
 .card h3{margin:0 0 6px;font-size:19px}
 .card p{margin:0 0 14px;font-size:13px;color:#94a3b8;word-break:break-all}
 .qr-wrap{background:#fff;padding:14px;border-radius:14px;display:inline-block;margin-bottom:14px}
+.pin-in{width:100%;padding:12px;border-radius:11px;border:1px solid #2e3545;background:#0d0f14;color:#fff;font-size:22px;font-weight:900;text-align:center;letter-spacing:6px;margin-bottom:12px;user-select:text;-webkit-user-select:text}
 .close-btn{width:100%;padding:12px;border-radius:11px;border:none;background:#ef4444;color:#fff;font-weight:800;font-size:15px}
+.cancel-btn{width:100%;padding:10px;border-radius:11px;border:1px solid #2e3545;background:transparent;color:#94a3b8;font-weight:700;font-size:13px;margin-top:8px}
 </style>
 </head>
 <body>
 <div class="hdr">
+  <span id="dot" class="dot" title="Connection status"></span>
   <input id="pname" class="name-box" type="text" maxlength="14" placeholder="Your Name">
+  <button id="sndBtn" class="icon-btn" onclick="toggleSnd()">🔊</button>
+  <button class="icon-btn kick-btn" onclick="kickAll()">Kick All</button>
   <button class="icon-btn" onclick="leaveSeat()">Leave</button>
+  <button class="icon-btn" onclick="openCloud()">☁️</button>
   <button class="icon-btn" onclick="openQr()">QR</button>
   <button class="icon-btn" onclick="toggleFs()">Full</button>
 </div>
@@ -69,7 +83,7 @@ body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inse
   <button class="pbtn" data-p="2" onclick="claimSeat(2)"><span class="tag">P3</span><span class="who" id="w2">Open</span></button>
   <button class="pbtn" data-p="3" onclick="claimSeat(3)"><span class="tag">P4</span><span class="who" id="w3">Open</span></button>
 </div>
-<button class="buzz" data-b="BUZZ">BUZZ!</button>
+<button class="buzz" data-b="BUZZ">TAP P1–P4</button>
 <div class="opts">
   <button class="opt blue" data-b="BLUE">BLUE</button>
   <button class="opt orange" data-b="ORANGE">ORANGE</button>
@@ -89,17 +103,167 @@ body{padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inse
     <button class="close-btn" onclick="closeQr()">Done</button>
   </div>
 </div>
+<div id="pinmodal" class="modal" onclick="if(event.target===this)closePin()">
+  <div class="card">
+    <h3>Host PIN Required</h3>
+    <p id="pinmsg">Enter the 4-digit Host PIN to kick all players</p>
+    <input id="pininput" class="pin-in" type="tel" inputmode="numeric" maxlength="8" placeholder="••••">
+    <button class="close-btn" onclick="submitPin()">Kick All Players</button>
+    <button class="cancel-btn" onclick="closePin()">Cancel</button>
+  </div>
+</div>
+<div id="cloudmodal" class="modal" onclick="if(event.target===this)closeCloud()">
+  <div class="card">
+    <h3>☁️ Online Cloud Relay</h3>
+    <p>Paste your Render web address to play over Discord or mobile data, or disable for local Wi-Fi only.</p>
+    <input id="cloudinput" class="pin-in" style="font-size:14px;letter-spacing:0" type="url" placeholder="https://onrender.com">
+    <button class="close-btn" onclick="saveCloud()">Save &amp; Connect</button>
+    <button class="cancel-btn" onclick="clearCloud()">Disable Cloud (Local Wi-Fi Only)</button>
+    <button class="cancel-btn" onclick="closeCloud()">Close</button>
+  </div>
+</div>
 <script>
+(function(){
+  try{
+    const c=document.createElement('canvas');c.width=c.height=180;
+    const g=c.getContext('2d');
+    g.fillStyle='#0d0f14';g.fillRect(0,0,180,180);
+    g.fillStyle='#1e2430';g.beginPath();g.arc(90,94,68,0,Math.PI*2);g.fill();
+    g.fillStyle='#7f1d1d';g.beginPath();g.arc(90,96,58,0,Math.PI*2);g.fill();
+    const gr=g.createRadialGradient(72,68,8,90,88,58);
+    gr.addColorStop(0,'#ff8787');gr.addColorStop(0.55,'#ef4444');gr.addColorStop(1,'#b91c1c');
+    g.fillStyle=gr;g.beginPath();g.arc(90,88,56,0,Math.PI*2);g.fill();
+    g.fillStyle='rgba(255,255,255,0.28)';g.beginPath();g.ellipse(72,64,22,12,-0.4,0,Math.PI*2);g.fill();
+    g.fillStyle='#fff';g.font='900 26px system-ui,-apple-system,sans-serif';g.textAlign='center';g.textBaseline='middle';
+    g.fillText('BUZZ!',90,91);
+    const png=c.toDataURL('image/png');
+    document.getElementById('appIcon').href=png;
+    document.getElementById('favIcon').href=png;
+    const mf={name:'Buzz! PS5 Controller',short_name:'Buzz! Pad',start_url:location.origin+location.pathname,display:'standalone',background_color:'#0d0f14',theme_color:'#0d0f14',icons:[{src:png,sizes:'180x180',type:'image/png'}]};
+    document.getElementById('appManifest').href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(mf));
+  }catch{}
+})();
+
+let savedCloud=localStorage.getItem('buzz_cloud_url')||'';
+const isLocalHost=/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(location.hostname);
+let RELAY=(!isLocalHost&&location.origin)?location.origin:savedCloud;
+const BASE=location.host?location.origin:RELAY;
 const cid=localStorage.getItem('buzz_cid')||(Math.random().toString(36).slice(2)+Date.now().toString(36));
 localStorage.setItem('buzz_cid',cid);
+
+function closeCloud(){document.getElementById('cloudmodal').classList.remove('open');}
+function openCloud(){
+  document.getElementById('cloudmodal').classList.add('open');
+  const inp=document.getElementById('cloudinput');
+  inp.value=savedCloud;
+  if(isLocalHost){
+    fetch('/api/buzz-relay',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+      if(d&&d.url){inp.value=d.url;savedCloud=d.url;localStorage.setItem('buzz_cloud_url',d.url);}
+    }).catch(()=>{});
+  }
+}
+function saveCloud(){
+  let u=document.getElementById('cloudinput').value.trim().replace(/\/$/,'');
+  if(!u)return;
+  if(!/^https?:\/\//i.test(u))u='https://'+u;
+  savedCloud=u;
+  localStorage.setItem('buzz_cloud_url',u);
+  if(isLocalHost){
+    fetch('/api/buzz-relay?url='+encodeURIComponent(u),{cache:'no-store'}).catch(()=>{});
+  }
+  closeCloud();
+  location.reload();
+}
+function clearCloud(){
+  savedCloud='';
+  localStorage.removeItem('buzz_cloud_url');
+  if(isLocalHost){
+    fetch('/api/buzz-relay?url=off',{cache:'no-store'}).catch(()=>{});
+  }
+  closeCloud();
+  location.reload();
+}
+
+let hostKey=localStorage.getItem('buzz_host_key')||'';
+function closePin(){document.getElementById('pinmodal').classList.remove('open');}
+function openPin(msg){
+  document.getElementById('pinmsg').textContent=msg||'Enter the 4-digit Host PIN to kick all players';
+  const inp=document.getElementById('pininput');
+  inp.value='';
+  document.getElementById('pinmodal').classList.add('open');
+  setTimeout(()=>inp.focus(),50);
+}
+function submitPin(){
+  const v=document.getElementById('pininput').value.trim();
+  if(!v)return;
+  hostKey=v;
+  localStorage.setItem('buzz_host_key',hostKey);
+  closePin();
+  doKick(hostKey);
+}
+function kickAll(){
+  if(!hostKey){openPin();return;}
+  doKick(hostKey);
+}
+function doKick(k){
+  const target=RELAY||BASE;
+  fetch(target+'/api/buzz-slots?id='+encodeURIComponent(cid)+'&act=reset&key='+encodeURIComponent(k),{cache:'no-store'})
+    .then(r=>r.json()).then(d=>{
+      if(d&&d.slots){
+        slotsData=d.slots;renderSlots();
+        if(d.slots.some(s=>s.id)){
+          hostKey='';localStorage.removeItem('buzz_host_key');
+          openPin('Wrong PIN — try again');
+        }
+      }
+    }).catch(()=>{});
+}
+
 let mySeat=-1;
 let slotsData=[{name:'',id:''},{name:'',id:''},{name:'',id:''},{name:'',id:''}];
 const nameEl=document.getElementById('pname');
+const dotEl=document.getElementById('dot');
 nameEl.value=localStorage.getItem('buzz_name')||'';
+let nameTimer=null;
 nameEl.addEventListener('input',()=>{
   localStorage.setItem('buzz_name',nameEl.value);
-  if(mySeat>=0)claimSeat(mySeat);
+  clearTimeout(nameTimer);
+  if(mySeat>=0)nameTimer=setTimeout(()=>claimSeat(mySeat),300);
 });
+
+let wakeLock=null;
+async function keepAwake(){
+  try{if('wakeLock' in navigator&&!wakeLock)wakeLock=await navigator.wakeLock.request('screen');}catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wakeLock=null;keepAwake();}});
+document.addEventListener('pointerdown',keepAwake,{once:true});
+
+let sndOn=localStorage.getItem('buzz_snd')!=='0';
+const sndBtn=document.getElementById('sndBtn');
+sndBtn.textContent=sndOn?'🔊':'🔇';
+function toggleSnd(){sndOn=!sndOn;localStorage.setItem('buzz_snd',sndOn?'1':'0');sndBtn.textContent=sndOn?'🔊':'🔇';}
+
+let actx=null;
+const TONES={BUZZ:[220,'sawtooth'],BLUE:[392,'triangle'],ORANGE:[494,'triangle'],GREEN:[587,'triangle'],YELLOW:[740,'triangle'],UP:[520,'sine'],DOWN:[340,'sine'],START:[660,'sine']};
+const GLOW={BUZZ:'#ef4444',BLUE:'#3b82f6',ORANGE:'#f97316',GREEN:'#22c55e',YELLOW:'#facc15'};
+let flashTimer=null;
+function feedback(b){
+  if(GLOW[b]){
+    document.body.style.borderColor=GLOW[b];
+    clearTimeout(flashTimer);
+    flashTimer=setTimeout(()=>{document.body.style.borderColor='transparent';},110);
+  }
+  if(!sndOn||!TONES[b])return;
+  try{
+    if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==='suspended')actx.resume();
+    const o=actx.createOscillator(),g=actx.createGain();
+    o.type=TONES[b][1];o.frequency.value=TONES[b][0];
+    g.gain.setValueAtTime(0.14,actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.075);
+    o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+0.08);
+  }catch{}
+}
 
 function renderSlots(){
   mySeat=-1;
@@ -108,38 +272,51 @@ function renderSlots(){
     const btn=document.querySelector('.pbtn[data-p="'+i+'"]');
     const who=document.getElementById('w'+i);
     btn.classList.remove('act','taken');
-    if(s.id===cid){
-      mySeat=i;
-      btn.classList.add('act');
-      who.textContent=s.name||'You';
-    }else if(s.id){
-      btn.classList.add('taken');
-      who.textContent='🔒 '+s.name;
-    }else{
-      who.textContent='Open';
-    }
+    if(s.id===cid){mySeat=i;btn.classList.add('act');who.textContent=s.name||'You';}
+    else if(s.id){btn.classList.add('taken');who.textContent='🔒 '+s.name;}
+    else{who.textContent='Open';}
   }
   const locked=(mySeat<0);
   document.querySelectorAll('.buzz,.opt').forEach(el=>el.classList.toggle('locked',locked));
-  if(locked)document.querySelector('.buzz').textContent='TAP P1–P4';
-  else document.querySelector('.buzz').textContent='BUZZ!';
+  document.querySelector('.buzz').textContent=locked?'TAP P1–P4':'BUZZ!';
 }
 
 function syncSlots(qs=''){
-  fetch('https://'+['ps5-buzz-relay','onrender','com'].join('.')+'/api/buzz-slots?id='+encodeURIComponent(cid)+qs,{cache:'no-store'})
-    .then(r=>r.json()).then(d=>{if(d&&d.slots){slotsData=d.slots;renderSlots();}}).catch(()=>{});
+  const target=RELAY||BASE;
+  fetch(target+'/api/buzz-slots?id='+encodeURIComponent(cid)+qs,{cache:'no-store'})
+    .then(r=>r.json()).then(d=>{
+      dotEl.classList.add('ok');
+      if(d&&d.slots){slotsData=d.slots;renderSlots();}
+    }).catch(()=>dotEl.classList.remove('ok'));
 }
 
 function claimSeat(n){
   const s=slotsData[n];
   if(s&&s.id&&s.id!==cid)return;
   const nm=encodeURIComponent(nameEl.value.trim()||('Player '+(n+1)));
+  slotsData=slotsData.map((sl,i)=>i===n?{name:nameEl.value.trim()||('Player '+(n+1)),id:cid}:(sl.id===cid?{name:'',id:''}:sl));
+  renderSlots();
   syncSlots('&act=claim&p='+n+'&name='+nm);
 }
-function leaveSeat(){syncSlots('&act=leave');}
 
-setInterval(()=>syncSlots(),2500);
+function leaveSeat(){
+  slotsData=slotsData.map(sl=>sl.id===cid?{name:'',id:''}:sl);
+  renderSlots();
+  syncSlots('&act=leave');
+}
+
+function startEvents(){
+  if(!RELAY){dotEl.classList.add('ok');return;}
+  const es=new EventSource(RELAY+'/api/events');
+  es.onopen=()=>dotEl.classList.add('ok');
+  es.onmessage=ev=>{
+    try{const d=JSON.parse(ev.data);if(d&&d.slots){slotsData=d.slots;renderSlots();}}catch{}
+  };
+  es.onerror=()=>dotEl.classList.remove('ok');
+}
+startEvents();
 syncSlots();
+setInterval(()=>syncSlots(),10000);
 
 function toggleFs(){
   if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
@@ -147,25 +324,27 @@ function toggleFs(){
 }
 
 function send(b,s){
+  if(s){
+    if(navigator.vibrate)navigator.vibrate(25);
+    feedback(b);
+  }
   const targetP=mySeat>=0?mySeat:0;
-  if(mySeat<0&&(b==='BUZZ'||b==='BLUE'||b==='ORANGE'||b==='GREEN'||b==='YELLOW'))return;
-  if(s&&navigator.vibrate)navigator.vibrate(35);
-  fetch('/api/buzz?p='+targetP+'&b='+b+'&s='+s,{keepalive:true}).catch(()=>{});
+  fetch(BASE+'/api/buzz?p='+targetP+'&b='+b+'&s='+s,{method:'POST',keepalive:true}).catch(()=>{});
 }
-const holdTimers={};
 document.querySelectorAll('[data-b]').forEach(el=>{
   const b=el.dataset.b;
   el.addEventListener('pointerdown',e=>{
     e.preventDefault();
-    clearTimeout(holdTimers[b]);
-    holdTimers[b]=Date.now();
+    if(mySeat<0&&(b==='BUZZ'||b==='BLUE'||b==='ORANGE'||b==='GREEN'||b==='YELLOW'))return;
+    el.classList.add('pressed');
     send(b,1);
   });
   const rel=e=>{
     e.preventDefault();
-    const wait=Math.max(0,95-(Date.now()-(holdTimers[b]||0)));
-    clearTimeout(holdTimers[b+'_t']);
-    holdTimers[b+'_t']=setTimeout(()=>send(b,0),wait);
+    if(el.classList.contains('pressed')){
+      el.classList.remove('pressed');
+      send(b,0);
+    }
   };
   el.addEventListener('pointerup',rel);
   el.addEventListener('pointercancel',rel);
@@ -234,7 +413,7 @@ function makeQrSvg(text){
   return '<svg xmlns="http://w3.org" viewBox="0 0 '+size+' '+size+'" width="210" height="210" shape-rendering="crispEdges"><rect width="'+size+'" height="'+size+'" fill="#fff"/><g fill="#000">'+rects+'</g></svg>';
 }
 function openQr(){
-  const u=window.location.href;
+  const u=location.origin+location.pathname;
   document.getElementById('qrurl').textContent=u;
   document.getElementById('qrbox').innerHTML=makeQrSvg(u);
   document.getElementById('qrmodal').classList.add('open');
@@ -242,8 +421,7 @@ function openQr(){
 function closeQr(){document.getElementById('qrmodal').classList.remove('open');}
 </script>
 </body>
-</html>
-)BUZZ";
+</html>)BUZZ";
 static uint32_t BuzzMask(const std::string& b) {
     // Orbis ScePad bitmasks: Circle=0x2000, Cross=0x4000, Square=0x8000, Triangle=0x1000, L1=0x400, R1=0x800, Up=0x10, Down=0x40, Options=0x8
     if (b == "BUZZ")   return 0x2000u | 0x0800u; // Circle + R1

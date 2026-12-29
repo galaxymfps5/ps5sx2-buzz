@@ -2111,7 +2111,6 @@ extern "C" char g_buzz_relay_url[256];
 
 static void* BuzzRelayWorker(void*)
 {
-        std::snprintf(g_buzz_relay_url, sizeof(g_buzz_relay_url), "https://%s.%s.com", "ps5-buzz-relay", "onrender");
         if (FILE* f = std::fopen("/data/PCSX2/buzz_relay.txt", "rb"))
         {
                 char buf[256] = {};
